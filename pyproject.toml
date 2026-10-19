@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "g513-rgb"
+version = "0.1.0"
+description = "Per-key RGB lighting control for the Logitech G513 keyboard on Linux"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "TeleBrady" }]
+requires-python = ">=3.9"
+dependencies = []
+keywords = ["logitech", "g513", "keyboard", "rgb", "led", "hidraw", "linux"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: X11 Applications",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: System :: Hardware",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "ruff>=0.5"]
+
+[project.scripts]
+g513-rgb = "g513rgb.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/TeleBrady/g513-rgb"
+Issues = "https://github.com/TeleBrady/g513-rgb/issues"
+
+[tool.setuptools.package-data]
+g513rgb = ["data/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["B008", "UP031"]  # "%02x" formatting reads fine for colors

@@ -1,0 +1,3 @@
+# g513-rgb: let the logged-in user write to the Logitech G513 lighting interface without sudo.
+# Install: sudo cp 99-g513.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
+KERNEL=="hidraw*", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c33c", TAG+="uaccess"
