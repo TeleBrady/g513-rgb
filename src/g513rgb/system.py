@@ -10,6 +10,7 @@ from pathlib import Path
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 UDEV_RULE = PACKAGE_DIR / "data" / "99-g513.rules"
+ICON_SRC = PACKAGE_DIR / "data" / "g513-rgb.svg"
 UDEV_DEST = Path("/etc/udev/rules.d/99-g513.rules")
 
 SERVICE = "g513-rgb"
@@ -17,6 +18,7 @@ _XDG_CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
 _XDG_DATA = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
 UNIT = _XDG_CONFIG / "systemd" / "user" / f"{SERVICE}.service"
 DESKTOP = _XDG_DATA / "applications" / "g513-rgb.desktop"
+ICON_DEST = _XDG_DATA / "icons" / "hicolor" / "scalable" / "apps" / "g513-rgb.svg"
 
 
 def launch_command(*args: str) -> tuple[list[str], dict[str, str]]:
@@ -31,10 +33,8 @@ def launch_command(*args: str) -> tuple[list[str], dict[str, str]]:
 
 
 def engine_env() -> dict[str, str]:
-    _, env = launch_command()
     merged = dict(os.environ)
-    if env:
-        merged["PYTHONPATH"] = os.pathsep.join(filter(None, [env["PYTHONPATH"], os.environ.get("PYTHONPATH")]))
+    merged["PYTHONPATH"] = os.pathsep.join(filter(None, [str(PACKAGE_DIR.parent), os.environ.get("PYTHONPATH")]))
     return merged
 
 
@@ -93,6 +93,12 @@ def set_service(enabled: bool) -> None:
 
 # --- launcher entry -----------------------------------------------------------
 def install_desktop_entry() -> Path:
+    icon_name = "input-keyboard"
+    if ICON_SRC.exists():
+        ICON_DEST.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ICON_SRC, ICON_DEST)
+        icon_name = "g513-rgb"
+
     argv, env = launch_command()
     exec_line = shlex.join(argv)
     if env:
@@ -101,6 +107,7 @@ def install_desktop_entry() -> Path:
     DESKTOP.write_text(
         "[Desktop Entry]\nType=Application\nName=G513 RGB\n"
         "Comment=Per-key lighting for the Logitech G513 keyboard\n"
-        f"Exec={exec_line}\nIcon=input-keyboard\nTerminal=false\n"
+        f"Exec={exec_line}\nIcon={icon_name}\nTerminal=false\n"
+        "StartupWMClass=g513-rgb\n"
         "Categories=Settings;HardwareSettings;\nKeywords=keyboard;rgb;led;logitech;lighting;\n")
     return DESKTOP

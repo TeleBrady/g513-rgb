@@ -104,6 +104,8 @@ def _pad(data: bytes, size: int) -> bytes:
 
 def key_packets(colors: dict[str, tuple[int, int, int]]) -> list[bytes]:
     """Reports that set the given keys (others keep their current color), ending with a commit."""
+    if not colors:
+        return []
     groups: dict[bytes, list[tuple[int, tuple[int, int, int]]]] = {_HDR_KEYS: [], _HDR_INDICATORS: []}
     for name, rgb in colors.items():
         key = resolve_key(name)

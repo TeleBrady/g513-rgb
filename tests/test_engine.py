@@ -3,7 +3,7 @@ import time
 import pytest
 
 from g513rgb import config
-from g513rgb.engine import REFRESH_S, Engine
+from g513rgb.engine import FRAME_S, IDLE_AFTER_S, IDLE_S, REFRESH_S, Engine
 from g513rgb.protocol import DeviceNotFound
 
 
@@ -93,3 +93,13 @@ def test_missing_keyboard_reports_error(tmp_path):
                     report=lambda ok, msg: statuses.append((ok, msg)))
     engine.step(0)
     assert statuses == [(False, "not plugged in")]
+
+
+def test_breathing_respects_global_brightness_and_idle_sleep(setup):
+    path, kb, engine, _ = setup
+    write(path, brightness=50, hardware={"effect": "breathing", "color": "#00ffff", "period": 3000})
+    wait_active = engine.step(0.0)
+    assert wait_active == FRAME_S
+    assert kb.calls[-1] == ("effect", ("breathing", (0, 128, 128), 3000))
+    wait_idle = engine.step(IDLE_AFTER_S + 1.0)
+    assert wait_idle == IDLE_S

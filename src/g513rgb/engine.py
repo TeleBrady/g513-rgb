@@ -12,14 +12,17 @@ import json
 import os
 import signal
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 from . import config
-from .effects import render
+from .effects import is_animated, render
 from .protocol import G513, DeviceError, parse_color
 
 FRAME_S = 1 / 25   # animation frame interval; also how quickly config changes are picked up
+IDLE_S = 0.1       # relaxed poll interval after static/hardware lighting has settled
+IDLE_AFTER_S = 2.0
 REFRESH_S = 5      # periodic full re-send of static colors (recovers from keyboard resets)
 RETRY_S = 2        # reconnect interval while the keyboard is missing
 
@@ -30,7 +33,19 @@ STATUS = _RUNTIME / "g513-rgb.status"
 
 def _write_status(ok: bool, msg: str) -> None:
     try:
-        STATUS.write_text(json.dumps({"ok": ok, "msg": msg, "pid": os.getpid()}))
+        STATUS.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps({"ok": ok, "msg": msg, "pid": os.getpid()})
+        fd, tmp_name = tempfile.mkstemp(dir=STATUS.parent, prefix=".g513-rgb-status.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(payload)
+            os.replace(tmp_name, STATUS)
+        except BaseException:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
     except OSError:
         pass
 
@@ -64,6 +79,7 @@ class Engine:
         self.mtime: int | None = -1
         self.last: dict = {}
         self.last_full = 0.0
+        self.last_change = 0.0
         self.retry_at = 0.0
         self.dirty = True
         self.state: tuple[bool, str] | None = None
@@ -80,26 +96,27 @@ class Engine:
         self.retry_at = now + RETRY_S
         self._status(False, msg)
 
-    def _reload(self) -> None:
+    def _reload(self, now: float) -> None:
         try:
             mtime = self.config_path.stat().st_mtime_ns
         except OSError:
             mtime = None
         if mtime != self.mtime:
             self.mtime, self.dirty = mtime, True
+            self.last_change = now
             self.cfg = config.load(self.config_path if mtime is not None else None)
 
     def step(self, now: float) -> float:
         """Do one frame of work; returns seconds to wait before the next call."""
-        self._reload()
+        self._reload(now)
         if self.kb is None:
             if now < self.retry_at:
-                return FRAME_S
+                return IDLE_S
             try:
                 self.kb = self.open_device()
             except DeviceError as e:
                 self._disconnect(str(e), now)
-                return FRAME_S
+                return IDLE_S
             self._status(True, "Running")
 
         try:
@@ -107,7 +124,12 @@ class Engine:
             if hw:
                 # The keyboard animates by itself; only send when the setting changes.
                 if self.dirty:
-                    self.kb.effect(hw["effect"], parse_color(hw["color"]), hw["period"])
+                    rgb = parse_color(hw["color"])
+                    brightness = self.cfg.get("brightness", 100)
+                    if hw["effect"] == "breathing" and brightness < 100:
+                        factor = max(0, min(100, int(brightness))) / 100.0
+                        rgb = tuple(round(c * factor) for c in rgb)
+                    self.kb.effect(hw["effect"], rgb, hw["period"])
                     self.last = {}
             else:
                 frame = render(self.cfg, now)
@@ -121,7 +143,11 @@ class Engine:
             self.dirty = False
         except OSError as e:
             self._disconnect(f"Keyboard disconnected ({e.strerror or e}); retrying", now)
-        return FRAME_S
+            return IDLE_S
+
+        if is_animated(self.cfg) or (now - self.last_change) < IDLE_AFTER_S:
+            return FRAME_S
+        return IDLE_S
 
 
 def run() -> None:
@@ -138,9 +164,17 @@ def run() -> None:
     engine = Engine(report=report)
     try:
         while True:
-            time.sleep(engine.step(time.monotonic()))
-    except KeyboardInterrupt:
+            t0 = time.monotonic()
+            wait = engine.step(t0)
+            remaining = wait - (time.monotonic() - t0)
+            if remaining > 0:
+                time.sleep(remaining)
+    except (KeyboardInterrupt, SystemExit):
         pass
+    finally:
+        if engine.kb:
+            engine.kb.close()
+        lock.close()
 
 
 def apply_once() -> None:

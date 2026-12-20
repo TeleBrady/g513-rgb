@@ -39,3 +39,53 @@ def test_save_load_roundtrip(tmp_path):
     assert config.load(path) == c
     assert json.loads(path.read_text())["version"] == config.VERSION
     assert not path.with_suffix(".tmp").exists()
+
+
+def test_brightness_and_profiles_roundtrip(tmp_path):
+    path = tmp_path / "config.json"
+    c = config.normalize({"keys": {"w": "#00ff00"}, "brightness": 150})
+    assert c["brightness"] == 100
+    c["brightness"] = 60
+    config.save_profile(c, "Gaming")
+    assert c["active_profile"] == "Gaming"
+    c["keys"]["w"] = "#ff0000"
+    c["brightness"] = 100
+    assert config.load_profile(c, "Gaming") is True
+    assert c["keys"]["w"] == "#00ff00" and c["brightness"] == 60
+    config.save(c, path)
+    reloaded = config.load(path)
+    assert reloaded == c
+    assert config.delete_profile(reloaded, "Gaming") is True
+    assert reloaded["active_profile"] is None and reloaded["profiles"] == {}
+
+
+def test_effect_enabled_and_new_types():
+    c = config.normalize({
+        "keys": {},
+        "effects": [
+            {"type": "wave", "keys": ["a", "a", "b"], "period": 3000, "color": "#00e1ff", "spread": 2.0,
+             "enabled": False},
+            {"type": "sparkle", "keys": ["c"], "period": 1500, "color": "#ffffff"},
+        ],
+    })
+    assert len(c["effects"]) == 2
+    assert c["effects"][0]["keys"] == ["a", "b"]  # deduplicated
+    assert c["effects"][0]["enabled"] is False
+    assert c["effects"][0]["spread"] == 2.0
+    assert c["effects"][1]["enabled"] is True
+
+
+def test_history_undo_redo_and_limit():
+    h = config.History({"v": 0}, limit=3)
+    assert not h.can_undo and not h.can_redo
+    assert h.push({"v": 0}) is False  # unchanged ignored
+    assert h.push({"v": 1}) is True
+    assert h.push({"v": 2}) is True
+    assert h.push({"v": 3}) is True  # evicts v=0 due to limit=3
+    assert h.undo() == {"v": 2}
+    assert h.undo() == {"v": 1}
+    assert h.undo() is None
+    assert h.redo() == {"v": 2}
+    h.push({"v": 99})  # truncates redo branch
+    assert not h.can_redo
+    assert h.undo() == {"v": 2}

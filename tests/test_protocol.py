@@ -31,6 +31,7 @@ def test_parse_color():
 
 
 def test_key_packets_single_key():
+    assert p.key_packets({}) == []
     packets = p.key_packets({"a": (255, 0, 0)})
     assert [len(x) for x in packets] == [64, 20]
     assert packets[0] == bytes.fromhex("12ff0c3a0001000e04ff0000") + bytes(52)

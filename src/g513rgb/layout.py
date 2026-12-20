@@ -68,7 +68,64 @@ INDICATOR_DOTS = [(k, label, 18.6 + i * 0.8, 0.3) for i, (k, label) in enumerate
 WIDTH_U = 22.5
 HEIGHT_U = 6.5
 
-# Horizontal center of each key (keys not on the US map sit at 0), for effects that sweep across.
+# Physical centers of each key in key units (keys not on the US map sit at 0), for spatial effects.
 POS_X = {k: 0.0 for k in ALL_KEYS}
 POS_X.update({k: x + w / 2 for k, _, x, _, w, _ in LAYOUT})
 POS_X.update({k: x for k, _, x, _ in INDICATOR_DOTS})
+
+POS_Y = {k: 0.0 for k in ALL_KEYS}
+POS_Y.update({k: y + h / 2 for k, _, _, y, _, h in LAYOUT})
+POS_Y.update({k: y for k, _, _, y in INDICATOR_DOTS})
+
+# Friendly names for tooltips / status bar readouts.
+_SPECIAL_NAMES = {
+    "space": "Space",
+    "grave": "` / ~",
+    "minus": "- / _",
+    "equal": "= / +",
+    "lbracket": "[ / {",
+    "rbracket": "] / }",
+    "backslash": "\\ / |",
+    "semicolon": "; / :",
+    "quote": "' / \"",
+    "comma": ", / <",
+    "period": ". / >",
+    "slash": "/ / ?",
+    "caps_lock": "Caps Lock",
+    "ctrl_left": "Left Ctrl",
+    "shift_left": "Left Shift",
+    "alt_left": "Left Alt",
+    "win_left": "Left Win",
+    "ctrl_right": "Right Ctrl",
+    "shift_right": "Right Shift",
+    "alt_right": "Right Alt",
+    "win_right": "Fn / Right Win",
+    "print_screen": "Print Screen",
+    "scroll_lock": "Scroll Lock",
+    "page_up": "Page Up",
+    "page_down": "Page Down",
+    "up": "Up Arrow",
+    "down": "Down Arrow",
+    "left": "Left Arrow",
+    "right": "Right Arrow",
+    "num_lock": "Num Lock",
+    "num_slash": "Numpad /",
+    "num_asterisk": "Numpad *",
+    "num_minus": "Numpad -",
+    "num_plus": "Numpad +",
+    "num_enter": "Numpad Enter",
+    "num_period": "Numpad .",
+    "backlight": "Backlight LED",
+    "game": "Game Mode LED",
+    "caps": "Caps Lock LED",
+    "scroll": "Scroll Lock LED",
+    "num": "Num Lock LED",
+}
+
+KEY_LABELS: dict[str, str] = {k: k.replace("_", " ").title() for k in ALL_KEYS}
+for _k, _lbl, *_ in LAYOUT:
+    if _lbl:
+        KEY_LABELS[_k] = _lbl
+for _k in [f"num_{d}" for d in "0123456789"]:
+    KEY_LABELS[_k] = f"Numpad {_k[-1]}"
+KEY_LABELS.update(_SPECIAL_NAMES)
